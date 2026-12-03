@@ -726,8 +726,13 @@ class VisionTester:
         }
 
     def screenshot(self, url: str) -> dict[str, Any]:
-        """يحاول تصوير الشاشة؛ إن لم يوجد متصفح headless يُبلغ الصدق."""
+        """
+        يحاول تصوير الشاشة عبر متصفح headless حقيقي (chromium/chrome).
+        إذا لم يوجد متصفح headless، يحاول فتح الرابط في المتصفح الافتراضي.
+        إذا تعذر كل شيء، يُبلغ صراحةً بعدم توفر متصفح.
+        """
         out = self.workspace / "screenshot.png"
+
         if self.chromium:
             try:
                 proc = subprocess.run(
@@ -737,15 +742,35 @@ class VisionTester:
                         "--screenshot",
                         f"--screenshot-path={out}",
                         "--no-sandbox",
+                        "--disable-gpu",
+                        "--disable-dev-shm-usage",
+                        "--window-size=1280,720",
                         url,
                     ],
                     capture_output=True,
                     text=True,
                     timeout=30,
                 )
-                return {"ok": proc.returncode == 0, "file": str(out), "stderr": proc.stderr}
+                if proc.returncode == 0 and out.exists():
+                    size = out.stat().st_size
+                    return {
+                        "ok": True,
+                        "file": str(out),
+                        "size_bytes": size,
+                        "browser": self.chromium,
+                        "method": "headless_chromium",
+                    }
+                return {
+                    "ok": False,
+                    "error": f"browser returned {proc.returncode}",
+                    "stderr": proc.stderr,
+                }
             except subprocess.TimeoutExpired:
                 return {"ok": False, "error": "browser timeout"}
+            except Exception as exc:  # noqa: BLE001
+                return {"ok": False, "error": f"browser error: {exc}"}
+
+        # Fallback: فتح الرابط في المتصفح الافتراضي (لأجهزة المحمول)
         try:
             subprocess.run(
                 ["termux-open-url", url], capture_output=True, text=True, timeout=10
@@ -754,9 +779,24 @@ class VisionTester:
                 "ok": True,
                 "file": None,
                 "note": "تم فتح الرابط في المتصفح الافتراضي — تأكّد من الشاشة يدوياً",
+                "browser": "default_browser",
+                "method": "termux_open_url",
             }
         except FileNotFoundError:
             return {"ok": False, "error": "no_browser_available"}
+
+    def test_browser(self) -> dict[str, Any]:
+        """
+        يختبر ما إذا كان متصفح headless متاحاً ويعمل بشكل صحيح.
+        يحاول تحميل صفحة فارغة وتصويرها.
+        """
+        test_url = "about:blank"
+        result = self.screenshot(test_url)
+        return {
+            "browser_available": self.chromium is not None,
+            "browser_path": self.chromium,
+            "test_result": result,
+        }
 
     def break_and_test(self) -> dict[str, Any]:
         """
@@ -1032,6 +1072,11 @@ def main(argv: list[str] | None = None) -> int:
         default=None,
         help="مجلد حفظ ملفات React المولدة (الافتراضي: مجلد العمل الحالي)",
     )
+    parser.add_argument(
+        "--browser-test",
+        action="store_true",
+        help="اختبار متصفح headless للتصوير والفحص",
+    )
     args = parser.parse_args(argv)
 
     if args.list_playbooks:
@@ -1047,6 +1092,12 @@ def main(argv: list[str] | None = None) -> int:
             print(f"  {t['key']}: {t['ar_name']} ({t['name']}) — {t['description']}")
             print(f"    المحفزات: {t['triggers']}")
         return 0
+
+    if args.browser_test:
+        vision = VisionTester(WORKSPACE)
+        result = vision.test_browser()
+        print(json.dumps(result, ensure_ascii=False, indent=2))
+        return 0 if result["test_result"]["ok"] else 1
 
     guard = GreenlightGuard(GUARD_FILE)
     output_dir = Path(args.output_dir) if args.output_dir else WORKSPACE

@@ -619,6 +619,49 @@ def test_output_dir_creates_directory(monkeypatch, capsys, tmp_path):
 
 
 # ============================================================================
+# اختبار تكامل المتصفح headless (الخطوة 6)
+# ============================================================================
+
+def test_browser_test_cli(monkeypatch, capsys, tmp_path):
+    """خيار --browser-test يختبر متصفح headless ويعيد نتيجة منظمة."""
+    for var in ("OPENAI_API_KEY", "OPENAI_BASE_URL", "MODEL", "MED_MIND_URL", "MED_MIND_MODEL"):
+        monkeypatch.delenv(var, raising=False)
+    monkeypatch.setenv("SPECIALIZED_AGENT_WORKSPACE", str(tmp_path))
+    rc = _run_main(["--browser-test"])
+    out = capsys.readouterr().out
+    data = json.loads(out)
+    assert "browser_available" in data
+    assert "browser_path" in data
+    assert "test_result" in data
+    assert "ok" in data["test_result"]
+    assert "method" in data["test_result"]
+
+
+def test_vision_tester_screenshot_no_browser(tmp_path, monkeypatch):
+    """التصوير بدون متصفح headless يتدهور بلطف ولا يتعطل."""
+    import shutil
+
+    # إجبار عدم وجود chromium
+    monkeypatch.setattr(shutil, "which", lambda x: None)
+    vision = VisionTester(tmp_path)
+    result = vision.screenshot("http://127.0.0.1:8484/")
+    assert "ok" in result
+    assert "method" in result
+    # إما ينجح عبر termux-open-url أو يفشل بصراحة دون تعطل
+    assert result["ok"] is True or result["error"] == "no_browser_available"
+
+
+def test_vision_tester_test_browser_structure(tmp_path):
+    """اختبار المتصفح يعيد هيكلاً संगठًا."""
+    vision = VisionTester(tmp_path)
+    result = vision.test_browser()
+    assert "browser_available" in result
+    assert "browser_path" in result
+    assert "test_result" in result
+    assert isinstance(result["browser_available"], bool)
+
+
+# ============================================================================
 # اختبار end-to-end ضد مزود خارجي حقيقي (الخطوة 5)
 # ============================================================================
 
