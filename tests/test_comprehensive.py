@@ -581,3 +581,38 @@ def test_ember_executor_uses_template(monkeypatch, tmp_path):
     assert Path(write_step["file"]).exists()
     content = Path(write_step["file"]).read_text(encoding="utf-8")
     assert "export default function" in content
+
+
+# ============================================================================
+# خيار --output-dir
+# ============================================================================
+
+def test_output_dir_saves_files(monkeypatch, capsys, tmp_path):
+    """خيار --output-dir يحفظ الملفات في المجلد المحدد."""
+    output_dir = tmp_path / "my_components"
+    for var in ("OPENAI_API_KEY", "OPENAI_BASE_URL", "MODEL", "MED_MIND_URL", "MED_MIND_MODEL"):
+        monkeypatch.delenv(var, raising=False)
+    rc = _run_main(["بناء نموذج تسجيل دخول React", "--playbook", "accurate", "--output-dir", str(output_dir)])
+    out = capsys.readouterr().out
+    assert rc == 0
+    data = json.loads(out)
+    assert data["steps_ok"] == data["steps_executed"]
+    # التحقق من وجود ملف في المجلد المحدد
+    jsx_files = list(output_dir.glob("*.jsx"))
+    assert len(jsx_files) > 0, f"لا توجد ملفات .jsx في {output_dir}"
+    content = jsx_files[0].read_text(encoding="utf-8")
+    assert "export default function" in content
+
+
+def test_output_dir_creates_directory(monkeypatch, capsys, tmp_path):
+    """يُنشيء مجلد الإخراج إذا لم يكن موجوداً."""
+    output_dir = tmp_path / "new_subdir" / "components"
+    for var in ("OPENAI_API_KEY", "OPENAI_BASE_URL", "MODEL", "MED_MIND_URL", "MED_MIND_MODEL"):
+        monkeypatch.delenv(var, raising=False)
+    assert not output_dir.exists()
+    rc = _run_main(["بناء لوحة تحكم React", "--playbook", "accurate", "--output-dir", str(output_dir)])
+    out = capsys.readouterr().out
+    assert rc == 0
+    assert output_dir.exists()
+    jsx_files = list(output_dir.glob("*.jsx"))
+    assert len(jsx_files) > 0

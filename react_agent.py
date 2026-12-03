@@ -584,12 +584,14 @@ class EmberExecutor:
         mind: "Callable[[str], str] | None" = None,
         template_engine: TemplateEngine | None = None,
         goal: str = "",
+        output_dir: Path | None = None,
     ):
         self.playbook = playbook
         self.vision = vision
         self.mind = mind
         self.template_engine = template_engine or TemplateEngine()
         self.goal = goal
+        self.output_dir = output_dir or WORKSPACE
 
     def run(self, plan: Plan) -> dict[str, Any]:
         results: list[dict[str, Any]] = []
@@ -622,7 +624,7 @@ class EmberExecutor:
         template = self.template_engine.detect_template(self.goal)
         if template is not None and step.tool == "write_component":
             rendered = self.template_engine.render(template)
-            component_file = WORKSPACE / f"{template.key}_{template.variables.get('ComponentName', 'Component')}.jsx"
+            component_file = self.output_dir / f"{template.key}_{template.variables.get('ComponentName', 'Component')}.jsx"
             component_file.write_text(rendered, encoding="utf-8")
             return {
                 "step": step.step_id,
@@ -640,7 +642,7 @@ class EmberExecutor:
                     f"اكتب كود React نظيف لمكون واجهة لهذه الخطوة: {step.description}. "
                     f"رد بالكود فقط، دون شرح."
                 )
-                component_file = WORKSPACE / f"step_{step.step_id}_{step.tool}.jsx"
+                component_file = self.output_dir / f"step_{step.step_id}_{step.tool}.jsx"
                 component_file.write_text(generated, encoding="utf-8")
                 return {
                     "step": step.step_id,
@@ -1025,6 +1027,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--list-templates", action="store_true", help="عرض القوالب الذكية المتاحة"
     )
+    parser.add_argument(
+        "--output-dir",
+        default=None,
+        help="مجلد حفظ ملفات React المولدة (الافتراضي: مجلد العمل الحالي)",
+    )
     args = parser.parse_args(argv)
 
     if args.list_playbooks:
@@ -1042,11 +1049,13 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     guard = GreenlightGuard(GUARD_FILE)
-    vision = VisionTester(WORKSPACE)
+    output_dir = Path(args.output_dir) if args.output_dir else WORKSPACE
+    output_dir.mkdir(parents=True, exist_ok=True)
+    vision = VisionTester(output_dir)
     evaluator = SelfEvaluator(LESSONS_FILE)
     playbook = choose_playbook(args.goal or "", args.playbook)
     mind = resolve_mind()
-    executor = EmberExecutor(playbook, vision, mind=mind, goal=args.goal or "")
+    executor = EmberExecutor(playbook, vision, mind=mind, goal=args.goal or "", output_dir=output_dir)
     planner = Planner()
 
     if args.gdx_test:
