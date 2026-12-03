@@ -616,3 +616,67 @@ def test_output_dir_creates_directory(monkeypatch, capsys, tmp_path):
     assert output_dir.exists()
     jsx_files = list(output_dir.glob("*.jsx"))
     assert len(jsx_files) > 0
+
+
+# ============================================================================
+# اختبار end-to-end ضد مزود خارجي حقيقي (الخطوة 5)
+# ============================================================================
+
+def _provider_env_ready() -> bool:
+    """يتحقق من توفر متغيرات مزود خارجي حقيقي."""
+    return bool(
+        os.getenv("OPENAI_API_KEY", "").strip()
+        and os.getenv("OPENAI_BASE_URL", "").strip()
+        and os.getenv("MODEL", "").strip()
+    )
+
+
+@pytest.mark.skipif(
+    not _provider_env_ready(),
+    reason="يحتاج متغيرات OPENAI_API_KEY + OPENAI_BASE_URL + MODEL للاختبار ضد مزود حقيقي",
+)
+def test_e2e_real_provider_login(monkeypatch, capsys, tmp_path):
+    """اختبار end-to-end ضد مزود خارجي حقيقي — ينشئ نموذج تسجيل دخول عبر LLM حقيقي."""
+    output_dir = tmp_path / "real_provider_components"
+    monkeypatch.setenv("SPECIALIZED_AGENT_WORKSPACE", str(output_dir))
+
+    # تشغيل الوكيل مع مزود حقيقي (لا monkeypatch للمتغيرات — نريدها حقيقية)
+    rc = _run_main(["بناء نموذج تسجيل دخول React مع Tailwind CSS", "--playbook", "accurate", "--output-dir", str(output_dir)])
+    out = capsys.readouterr().out
+    assert rc == 0, f"الوكيل فشل مع المزود الحقيقي: {out}"
+
+    data = json.loads(out)
+    assert data["execution_mode"] == "external_provider"
+    assert data["steps_ok"] == data["steps_executed"]
+
+    # التحقق من وجود ملف component في المجلد المحدد
+    jsx_files = list(output_dir.glob("*.jsx"))
+    assert len(jsx_files) > 0, f"لم يتم إنشاء أي ملف .jsx في {output_dir}"
+
+    content = jsx_files[0].read_text(encoding="utf-8")
+    assert "export default function" in content, "الملف لا يحتوي على مكون React"
+    assert "Tailwind" in content or "className" in content, "الملف لا يحتوي على أكواد Tailwind"
+
+
+@pytest.mark.skipif(
+    not _provider_env_ready(),
+    reason="يحتاج متغيرات OPENAI_API_KEY + OPENAI_BASE_URL + MODEL للاختبار ضد مزود حقيقي",
+)
+def test_e2e_real_provider_dashboard(monkeypatch, capsys, tmp_path):
+    """اختبار end-to-end ضد مزود خارجي حقيقي — ينشئ لوحة تحكم عبر LLM حقيقي."""
+    output_dir = tmp_path / "real_provider_dashboard"
+    monkeypatch.setenv("SPECIALIZED_AGENT_WORKSPACE", str(output_dir))
+
+    rc = _run_main(["لوحة تحكم React مع إحصائيات وبطاقات", "--playbook", "accurate", "--output-dir", str(output_dir)])
+    out = capsys.readouterr().out
+    assert rc == 0, f"الوكيل فشل مع المزود الحقيقي: {out}"
+
+    data = json.loads(out)
+    assert data["execution_mode"] == "external_provider"
+    assert data["steps_ok"] == data["steps_executed"]
+
+    jsx_files = list(output_dir.glob("*.jsx"))
+    assert len(jsx_files) > 0, f"لم يتم إنشاء أي ملف .jsx في {output_dir}"
+
+    content = jsx_files[0].read_text(encoding="utf-8")
+    assert "export default function" in content
