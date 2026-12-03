@@ -10,9 +10,12 @@ from __future__ import annotations
 
 import argparse
 import json
+import logging
 import os
+import re
 import shutil
 import subprocess
+import sys
 import time
 import urllib.error
 import urllib.request
@@ -20,6 +23,15 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlparse
+
+# إعدادات logging منظمة
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
+    handlers=[logging.StreamHandler(sys.stderr)],
+)
+logger = logging.getLogger("specialized_agent")
 
 
 # ============================================================
@@ -48,7 +60,8 @@ STOP_RULE = (
 def resolve_mind() -> "Callable[[str], str] | None":
     """
     يبني دالة Mind حقيقية من متغيرات البيئة OPENAI_*.
-    يرجع None إذا لم تكن جميع المتغيرات مضبوطة (فشل مغلق، لاずيف).
+    يرجع None إذا لم تكن جميع المتغيرات مضبوطة.
+    يفشل مغلقاً إذا كان الـ URL غير آمن.
     """
     api_key = os.getenv("OPENAI_API_KEY", "").strip()
     base_url = os.getenv("OPENAI_BASE_URL", "").strip()
@@ -57,9 +70,43 @@ def resolve_mind() -> "Callable[[str], str] | None":
     if not (api_key and base_url and model):
         return None
 
+    # التحقق من صحة الـ URL - يجب أن يكون http أو https فقط
+    parsed = urlparse(base_url)
+    if parsed.scheme not in ("http", "https"):
+        raise ValueError(f"provider URL scheme must be http or https, got: {parsed.scheme}")
+    if not parsed.hostname:
+        raise ValueError("provider URL must have a valid hostname")
+    # منع النطاقات المحلية الحساسة (SSRF protection)
+    blocked_hosts = {"localhost", "127.0.0.1", "::1", "0.0.0.0", "169.254.169.254"}
+    if parsed.hostname.lower() in blocked_hosts:
+        raise ValueError(f"provider URL host '{parsed.hostname}' is blocked for security reasons")
+    if parsed.port and parsed.port < 1024:
+        raise ValueError(f"provider URL port {parsed.port} is blocked (privileged ports not allowed)")
+
     # إزالة الشريط المائل من النهاية إن وجد
     base_url = base_url.rstrip("/")
     chat_url = f"{base_url}/v1/chat/completions"
+
+    def _sanitize_llm_response(content: str) -> str:
+        """
+        ينظف ويرد الرد من المزود الخارجي لمنع إدراج كود ضار.
+        يزيل أي محتوى خارج كتلة الكود React، ويمنع الأوامر الخطرة.
+        """
+        # إزالة أي تعليمات system أو user المُزيفة
+        content = re.sub(r"(?i)(system|user|assistant):", "", content)
+        # إزالة أي تعليمات shell خطرة
+        dangerous_patterns = [
+            r"(?i)(rm\s+|del\s+|format\s+|mkfs\s+|dd\s+|chmod\s+|chown\s+)",
+            r"(?i)(curl\s+|wget\s+|nc\s+|netcat\s+|telnet\s+|ssh\s+)",
+            r"(?i)(eval\s*\(|exec\s*\(|import\s+os|subprocess\s*\.)",
+            r"(?i)(__import__|getattr\s*\(|setattr\s*\(|delattr\s*\()",
+        ]
+        for pattern in dangerous_patterns:
+            content = re.sub(pattern, "[REDACTED]", content)
+        # تحديد حجم الاستجابة لمنع هجمات DoS
+        if len(content) > 50000:
+            content = content[:50000] + "\n// [TRUNCATED: response too long]"
+        return content.strip()
 
     def mind(prompt: str) -> str:
         payload = {
@@ -82,7 +129,7 @@ def resolve_mind() -> "Callable[[str], str] | None":
         )
         try:
             with urllib.request.urlopen(request, timeout=60.0) as response:
-                body = json.loads(response.read().decode("utf-8"))
+                raw_body = response.read().decode("utf-8")
         except urllib.error.HTTPError as exc:
             raise RuntimeError(f"provider_http_{exc.code}") from None
         except urllib.error.URLError as exc:
@@ -90,9 +137,15 @@ def resolve_mind() -> "Callable[[str], str] | None":
         except (TimeoutError, json.JSONDecodeError) as exc:
             raise RuntimeError(f"provider_bad_response: {exc}") from None
         try:
-            return body["choices"][0]["message"]["content"]
-        except (KeyError, IndexError, TypeError) as exc:
-            raise RuntimeError(f"provider_response_shape: {exc}") from None
+            body = json.loads(raw_body)
+        except json.JSONDecodeError:
+            raise RuntimeError("provider_invalid_json") from None
+        try:
+            content = body["choices"][0]["message"]["content"]
+        except (KeyError, IndexError, TypeError):
+            raise RuntimeError("provider_response_shape") from None
+        # تنظيف وتنقية الرد قبل إعادته
+        return _sanitize_llm_response(content)
 
     return mind
 
@@ -1108,7 +1161,6 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.watch:
         # وضع المراقبة: يراقب الملفات ويعيد البناء تلقائياً عند التغيير
-        import time as _time
         output_dir = Path(args.output_dir) if args.output_dir else WORKSPACE
         output_dir.mkdir(parents=True, exist_ok=True)
         vision = VisionTester(output_dir)
@@ -1128,32 +1180,42 @@ def main(argv: list[str] | None = None) -> int:
         def watch_files():
             """يراقب الملفات في output_dir ويعيد البناء عند التغيير."""
             seen_mtimes: dict[Path, float] = {}
-            print(f"بدء المراقبة في: {output_dir}")
-            print("اضغط Ctrl+C للإيقاف")
-            print("-" * 50)
+            max_iterations = 1800  # 60 دقيقة كحد أقصى (1800 * 2 ثانية)
+            iteration = 0
+            logger.info(f"بدء المراقبة في: {output_dir}")
+            logger.info("اضغط Ctrl+C للإيقاف")
             try:
-                while True:
+                while iteration < max_iterations:
                     changed = False
                     for f in output_dir.rglob("*"):
                         if f.suffix in {".jsx", ".tsx", ".js", ".ts"} and f.is_file():
-                            mtime = f.stat().st_mtime
+                            try:
+                                mtime = f.stat().st_mtime
+                            except OSError:
+                                continue
                             if f not in seen_mtimes:
                                 seen_mtimes[f] = mtime
                                 continue
                             if mtime != seen_mtimes[f]:
                                 seen_mtimes[f] = mtime
                                 changed = True
-                                print(f"تم اكتشاف تغيير في: {f.name}")
+                                logger.info(f"تم اكتشاف تغيير في: {f.name}")
                     if changed:
-                        print("إعادة البناء...")
-                        build_result = build_once()
-                        print(
-                            f"أكتمل البناء: {build_result['steps_ok']}/{build_result['steps_executed']} خطوة"
-                        )
-                    _time.sleep(2)
+                        logger.info("إعادة البناء...")
+                        try:
+                            build_result = build_once()
+                            logger.info(
+                                f"أكتمل البناء: {build_result['steps_ok']}/{build_result['steps_executed']} خطوة"
+                            )
+                        except Exception as exc:  # noqa: BLE001
+                            logger.error(f"فشل أثناء إعادة البناء: {exc}")
+                    iteration += 1
+                    time.sleep(2)
             except KeyboardInterrupt:
-                print("\nتم إيقاف المراقبة.")
+                logger.info("\nتم إيقاف المراقبة بواسطة المستخدم.")
                 return 0
+            logger.info("انتهت فترة المراقبة القصوى.")
+            return 0
 
         return watch_files()
 

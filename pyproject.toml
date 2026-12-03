@@ -1,0 +1,45 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "specialized-agent"
+version = "2.0.0"
+description = "وكيل برمجة متخصص في بناء واجهات React فقط — الإطار السباعي (الخطوات 1-7)"
+readme = "README.md"
+requires-python = ">=3.9"
+license = {text = "MIT"}
+authors = [{name = "tibatechapp-ship-it"}]
+keywords = ["react", "agent", "ui", "automation", "specialized"]
+
+[project.special-dependencies]
+# لا توجد تبعيات خارجية — stdlib فقط
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=7.0",
+    "ruff>=0.5",
+    "mypy>=1.0",
+]
+
+[tool.setuptools.packages.find]
+include = ["specialized_agent*"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py39"
+select = ["E", "F", "I", "UP", "B"]
+ignore = ["E501"]
+
+[tool.ruff.isort]
+known-first-party = ["specialized_agent"]
+
+[tool.mypy]
+python_version = "3.9"
+warn_return_any = true
+warn_unused_ignores = true
+disallow_any_generics = true
+
+[tool.pytest.ini_options]
+addopts = "-q"
+testpaths = ["tests"]
