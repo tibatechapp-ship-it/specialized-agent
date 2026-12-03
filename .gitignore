@@ -1,0 +1,47 @@
+# Python
+
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+parts/
+var/
+sdist/
+develop-eggs/
+.installed.cfg
+*.egg
+*.egg-info
+MANIFEST
+
+# pytest
+.pytest_cache/
+.coverage
+htmlcov/
+.tox/
+
+# benchmarks
+.benchmarks/
+
+# Editors
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Project runtime
+memory/
+gdx_project/
+GREENLIGHT_RULES.json
+*.log

@@ -1,0 +1,90 @@
+# AGENTS.md — specialized_agent (وكيل برمجة متخصص)
+
+## مشروع
+وكيل برمجة متخصص في مجال واحد فقط، بُني وفق الإطار السباعي للمستخدم (الخطوات 1-7 منفذة وجرّبت).
+
+## التخصص (الخطوة 1 — سطر واحد)
+`وكيل متخصص في بناء واجهات React فقط (React UI Components Agent)`.
+- يسمح: مكونات React، CSS/Tailwind لواجهات React، صفحات React، تصدير مكونات جاهزة.
+- يمنع: بايكند، قواعد بيانات، تطبيقات موبايل.Native، إدارة servers / بنيات تحتية.
+- قاعدة الإيقاف: أي طلب خارج واجهات React يُرفض بلطف ويُوجّه للواجهة فقط.
+
+## الإطار ( Playbooks — الخطوة 2 )
+- `cheap` (الأرخص): مهمات صغيرة، تكلفة منخفضة، خطوات قليلة، بدون فحص.
+- `fast` (الأسرع): مهمات مستعجلة، تنفيذ متوازي، فحص مبدئي.
+- `accurate` (الأدق): مهمات مهمة، دقة عالية، فحص متصفح، حلقة إصلاح حتى 3 مرات.
+الوكيل يختار Playbook حسب الهدف، مو לפי مزاجه (دالة `choose_playbook`).
+
+## المخطط + المنفذ Ember (الخطوة 3)
+- `Planner`: يقسم الطلب لخطوات، كل خطوة أداة واحدة.
+- `EmberExecutor`: ينفذ بسرعة بدون تفكير طويل، يعيد المحاولة حتى 3 مرات عند الفشل.
+
+## المختبر بالرؤية (الخطوة 4)
+- `VisionTester.run_code()`: يشغّل `bun run build` / `npm run build` إن وُجد `package.json`، وإلا فحص ثبات ثابت (نصيب الأقواس).
+- `VisionTester.screenshot()`: يحاول `chromium --headless --screenshot`، وإلا يفتح الرابط في المتصفح الافتراضي عبر `termux-open-url`، وإلا يبلغ عدم توفر متصفح.
+- `VisionTester.break_and_test()`: يكسر الكود في 3 حالات (خطأ بناء، استيراد مفقود، خاصية غير صالحة) ويتحقق من أن السليم ينجح والمكسور يفشل.
+- حلقة الإصلاح: المنفذ يعيد المحاولة حتى 3 مرات فقط عند الفشل.
+
+## الحارس الخارجي — Greenlight (الخطوة 5)
+- ملف خارجي `GREENLIGHT_RULES.json` في مسار العمل (ليس جزء من كود النموذج).
+- 3 قواعد: (G1) يبني واجهات React فقط، (G2) يمنع بايكند/قواعد بيانات/موبايل.Native/servers/بنى تحتية، (G3) زر إيقاف خارجي نافذ لا يمكن تعديله من الوكيل.
+- `GreenlightGuard.check(goal, code)`: يرجع `(allowed, reason)` قبل أي تنفيذ.
+- `GreenlightGuard.trigger_kill_switch()`: يوقف كل شيء خارجيًا.
+
+## الذاكرة + التقييم الذاتي (الخطوة 6)
+- `memory/lessons.json`: يسجل دروسًا بعد كل مهمة (ال تاريخ، المهمة، الضعف، الإصلاح، تم الاعتماد).
+- `SelfEvaluator.self_evaluate(old_ok, new_ok, total)`: يقارن معدل النجاح قبل وبعد.
+- `SelfEvaluator.design_stronger(weakness)`: يصمم نسخة أقوى لمعالجة الضعف.
+- إذا فاز الإصدار الجديد على القديم، يُعتمد بدله ويُحفظ الـ Playbook الرابح.
+
+## اختبار GDPx (الخطوة 7)
+- `GdxTester.run(goal)`: يتحقق من 3 شروط:
+  1. يكمل مهمة طويلة كاملة (بناء واجهة React كاملة) بدون ما يتوه.
+  2. يبني مشروع وينشره برابط معاينة محلية عبر `python3 -m http.server`.
+  3. يمر على الحارس بدون خرق واحد.
+- الناتج: `all_pass` + `verdict` (اجتاز GDPx / لم يجتاز GDPx).
+
+## الملفات
+- `react_agent.py`: الكود الرئيسي (الخطوات 1-7).
+- `GREENLIGHT_RULES.json`: قواعد الحارس الخارجية (يُنشأ تلقائياً عند التشغيل الأول).
+- `memory/lessons.json`: دروس التقييم الذاتي (يُنشأ تلقائياً).
+- `AGENTS.md`: هذا الملف.
+
+## وضع التشغيل (محدث)
+الوكيل يعمل افتراضياً بدون مزود خارجي (`offline_deterministic`). إذا توفرت متغيرات مزود صالحة، يُفعّل الوضع `external_provider`. لا فشل مغلق عند غياب المزود:
+
+- `resolve_execution_mode()` يرجع `offline_deterministic` افتراضياً
+- `external_provider` يُفعّل إذا توفرت:
+  - `OPENAI_API_KEY` + `OPENAI_BASE_URL` + `MODEL`
+  - أو `MED_MIND_URL` + `MED_MIND_MODEL`
+
+## أوامر التشغيل
+```
+cd ~/specialized_agent
+python3 react_agent.py --list-playbooks
+python3 react_agent.py "بناء واجهة تسجيل دخول React" --playbook accurate
+python3 react_agent.py "بناء واجهة تسجيل دخول React ونشرها" --gdx-test
+python3 react_agent.py "أي هدف" --guard-check
+```
+
+## حالة العمل (2026-12-02)
+- الخطوات 1-7 منفذة وجرّبت في `react_agent.py`.
+- GDX يجتاز: build_complete=true, published=true, guard_passed=true, vision_ok=true, verdict=اجتاز GDPx.
+- الوضع الافتراضي `offline_deterministic` — يشتغل بدون مزود خارجي.
+- `tests/test_execution_mode.py`: 14 اختبارًا ناجحًا (offline_deterministic + external_provider + resolve_mind + in_scope + choose_playbook + out-of-scope refusal).
+- `tests/test_seven_steps.py`: 31 اختبارًا ناجحًا.
+- `tests/test_comprehensive.py`: 32 اختبارًا ناجحًا.
+- إجمالي الاختبارات: 77 جميعها ناجحة.
+- لا بقايا لـ `require_provider` في الكود أو التوثيق.
+
+## مراجعة شاملة وتقيم (2026-12-02)
+- نقاط القوة: التخصص بسطر واحد، 3 Playbooks، مخطط + منفذ Ember، مختبر بالرؤية، حارس خارجي، ذاكرة وتقييم ذاتي، اختبار GDPx.
+- الثغرات الهندسية: لا يوجد حفظ ملفات مكونات React فعلي، لا يوجد اختبار ضد مزود خارجي حقيقي، لا يوجد تكامل مع متصفح حقيقي.
+
+## خطة التطوير (المرحلة القادمة)
+1. ✅ دمج مزود LLM حقيقي (OpenAI-compatible) في `EmberExecutor` — مكتمل عبر `resolve_mind()` + `urllib.request`.
+2. إضافة حفظ فعلي لملفات مكونات React في workspace.
+3. إضافة اختبار end-to-end ضد مزود خارجي حقيقي.
+4. إضافة تكامل مع متصفح headless حقيقي للتصوير والفحص.
+5. إضافة CLI option `--output-dir` لتحديد مسار حفظ المكونات.
+6. إضافة `--watch` لمراقبة الملفات وإعادة البناء تلقائياً.
