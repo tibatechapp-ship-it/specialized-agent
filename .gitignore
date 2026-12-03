@@ -45,3 +45,5 @@ memory/
 gdx_project/
 GREENLIGHT_RULES.json
 *.log
+*.jsx
+*.tsx

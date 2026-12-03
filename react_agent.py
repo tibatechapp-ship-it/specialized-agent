@@ -256,6 +256,321 @@ class Planner:
         return Plan(goal=goal, playbook=playbook, steps=steps)
 
 
+# ============================================================
+# النظام الإبداعي: القوالب الذكية (Smart Templates)
+# ============================================================
+@dataclass(frozen=True)
+class ReactTemplate:
+    """قالب واجهة React مع متغيرات قابلة للتوسيع."""
+    key: str
+    name: str
+    ar_name: str
+    description: str
+    template: str  # كود React مع مكانيات {variable}
+    variables: dict[str, str]  # المتغيرات الافتراضية
+    triggers: list[str]  # كلمات تُفعّل هذا القالب تلقائياً
+
+
+REACT_TEMPLATES: dict[str, ReactTemplate] = {
+    "login": ReactTemplate(
+        key="login",
+        name="Login Form",
+        ar_name="نموذج تسجيل دخول",
+        description="نموذج تسجيل دخول React مع Tailwind CSS",
+        template='''export default function {ComponentName}() {
+  return (
+    <div className="min-h-screen flex items-center justify-center bg-gray-50">
+      <div className="max-w-md w-full space-y-8 p-8 bg-white rounded-xl shadow-md">
+        <div>
+          <h2 className="mt-6 text-center text-3xl font-extrabold text-gray-900">
+            {title}
+          </h2>
+          <p className="mt-2 text-center text-sm text-gray-600">
+            {subtitle}
+          </p>
+        </div>
+        <form className="mt-8 space-y-6" onSubmit={handleSubmit}>
+          <div className="rounded-md shadow-sm -space-y-px">
+            <div>
+              <label htmlFor="email" className="sr-only">البريد الإلكتروني</label>
+              <input
+                id="email"
+                name="email"
+                type="email"
+                required
+                className="appearance-none rounded-none relative block w-full px-3 py-2 border border-gray-300 placeholder-gray-500 text-gray-900 rounded-t-md focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 focus:z-10 sm:text-sm"
+                placeholder="البريد الإلكتروني"
+              />
+            </div>
+            <div>
+              <label htmlFor="password" className="sr-only">كلمة المرور</label>
+              <input
+                id="password"
+                name="password"
+                type="password"
+                required
+                className="appearance-none rounded-none relative block w-full px-3 py-2 border border-gray-300 placeholder-gray-500 text-gray-900 rounded-b-md focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 focus:z-10 sm:text-sm"
+                placeholder="كلمة المرور"
+              />
+            </div>
+          </div>
+          <div className="flex items-center justify-between">
+            <div className="flex items-center">
+              <input
+                id="remember-me"
+                name="remember-me"
+                type="checkbox"
+                className="h-4 w-4 text-indigo-600 focus:ring-indigo-500 border-gray-300 rounded"
+              />
+              <label htmlFor="remember-me" className="ml-2 block text-sm text-gray-900">
+                تذكرني
+              </label>
+            </div>
+            <div className="text-sm">
+              <a
+                href="#"
+                className="font-medium text-indigo-600 hover:text-indigo-500"
+              >
+                نسيت كلمة المرور؟
+              </a>
+            </div>
+          </div>
+          <div>
+            <button
+              type="submit"
+              className="w-full flex justify-center py-2 px-4 border border-transparent rounded-md shadow-sm text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500 sm:text-sm"
+            >
+              تسجيل الدخول
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}''',
+        variables={
+            "ComponentName": "LoginForm",
+            "title": "مرحبا بعودتك",
+            "subtitle": "قم بتسجيل الدخول إلى حسابك للمتابعة",
+        },
+        triggers=["تسجيل دخول", "login", "sign in", "تسجيل الدخول", "دخول"],
+    ),
+    "dashboard": ReactTemplate(
+        key="dashboard",
+        name="Dashboard",
+        ar_name="لوحة تحكم",
+        description="لوحة تحكم React مع إحصائيات وبطاقات",
+        template='''export default function {ComponentName}() {
+  const stats = [
+    { label: "المستخدمون", value: "{total_users}", icon: "👥" },
+    { label: "الطلبات", value: "{total_orders}", icon: "📦" },
+    { label: "الإيرادات", value: "{revenue}", icon: "💰" },
+    { label: "التقييم", value: "{rating}", icon: "⭐" },
+  ];
+
+  return (
+    <div className="min-h-screen bg-gray-100">
+      <nav className="bg-white shadow">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+          <h1 className="text-2xl font-bold text-gray-900">{title}</h1>
+        </div>
+      </nav>
+      <main className="max-w-7xl mx-auto py-6 sm:px-6 lg:px-8">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+          {stats.map((s) => (
+            <div key={s.label} className="bg-white p-6 rounded-lg shadow border">
+              <div className="text-lg font-medium text-gray-900">{s.label}</div>
+              <div className="text-2xl font-bold text-indigo-600">{s.value}</div>
+              <div className="text-sm text-gray-500 mt-2">{s.icon}</div>
+            </div>
+          ))}
+        </div>
+      </main>
+    </div>
+  );
+}''',
+        variables={
+            "ComponentName": "Dashboard",
+            "title": "لوحة التحكم",
+            "total_users": "1,234",
+            "total_orders": "567",
+            "revenue": "$12,340",
+            "rating": "4.8/5",
+        },
+        triggers=["لوحة تحكم", "dashboard", "إحصائيات", "بورد", "لوحة"],
+    ),
+    "contact": ReactTemplate(
+        key="contact",
+        name="Contact Form",
+        ar_name="نموذج اتصال",
+        description="نموذج اتصال React مع التحقق من الحقول",
+        template='''export default function {ComponentName}() {
+  return (
+    <div className="max-w-md mx-auto py-12 px-4 sm:px-6 lg:px-8">
+      <div className="bg-white p-8 rounded-xl shadow-md">
+        <h2 className="text-2xl font-bold text-gray-900 mb-6">{title}</h2>
+        <form className="space-y-6" onSubmit={handleSubmit}>
+          <div>
+            <label htmlFor="name" className="block text-sm font-medium text-gray-700">
+              الاسم الكامل
+            </label>
+            <input
+              id="name"
+              name="name"
+              type="text"
+              required
+              className="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
+              placeholder="أدخل اسمك"
+            />
+          </div>
+          <div>
+            <label htmlFor="email" className="block text-sm font-medium text-gray-700">
+              البريد الإلكتروني
+            </label>
+            <input
+              id="email"
+              name="email"
+              type="email"
+              required
+              className="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
+              placeholder="بريدك الإلكتروني"
+            />
+          </div>
+          <div>
+            <label htmlFor="message" className="block text-sm font-medium text-gray-700">
+              الرسالة
+            </label>
+            <textarea
+              id="message"
+              name="message"
+              rows={4}
+              required
+              className="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
+              placeholder="كيف يمكننا مساعدتك؟"
+            />
+          </div>
+          <button
+            type="submit"
+            className="w-full flex justify-center py-2 px-4 border border-transparent rounded-md shadow-sm text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500 sm:text-sm"
+          >
+            إرسال الرسالة
+          </button>
+        </form>
+      </div>
+    </div>
+  );
+}''',
+        variables={
+            "ComponentName": "ContactForm",
+            "title": "اتصل بنا",
+        },
+        triggers=["اتصل بنا", "contact", "نموذج اتصال", "مراسلة", "تواصل"],
+    ),
+    "landing": ReactTemplate(
+        key="landing",
+        name="Landing Page",
+        ar_name="صفحة هبوط",
+        description="صفحة هبوط React مع قسم Hero وميزات",
+        template='''export default function {ComponentName}() {
+  return (
+    <div className="bg-white">
+      <section className="py-20 bg-indigo-600 text-white">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 text-center">
+          <h1 className="text-4xl font-extrabold tracking-tight sm:text-5xl lg:text-6xl">
+            {headline}
+          </h1>
+          <p className="mt-6 text-xl text-indigo-100 max-w-2xl mx-auto">
+            {subheadline}
+          </p>
+          <div className="mt-10 flex items-center justify-center gap-4">
+            <button
+              className="px-8 py-3 rounded-md font-semibold text-indigo-600 bg-white hover:bg-gray-100 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-white"
+            >
+              {cta_primary}
+            </button>
+            <button
+              className="px-8 py-3 rounded-md font-semibold text-white bg-indigo-500 hover:bg-indigo-400 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500"
+            >
+              {cta_secondary}
+            </button>
+          </div>
+        </div>
+      </section>
+      <section className="py-20">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+          <h2 className="text-3xl font-bold text-gray-900 text-center mb-12">
+            {features_title}
+          </h2>
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
+            {features.map((f, i) => (
+              <div key={i} className="p-6 rounded-lg bg-gray-50 border">
+                <div className="text-2xl mb-4">{f.icon}</div>
+                <h3 className="text-xl font-semibold text-gray-900">{f.title}</h3>
+                <p className="mt-2 text-gray-600">{f.description}</p>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+    </div>
+  );
+}''',
+        variables={
+            "ComponentName": "LandingPage",
+            "headline": "انطلق بمشروعك التالي",
+            "subheadline": "واجهة React حديثة وسريعة لمشروعك",
+            "cta_primary": "ابدأ الآن",
+            "cta_secondary": "اعرف المزيد",
+            "features_title": "لماذا تختارنا؟",
+        },
+        triggers=["صفحة هبوط", "landing", "موقع", "مقدمة", "home", "رئيسية"],
+    ),
+}
+
+
+class TemplateEngine:
+    """
+    محرك القوالب الذكية: يختار القالب المناسب بناءً على الهدف،
+    ويطبق المتغيرات، ويعيد كود React جاهز.
+    """
+
+    def __init__(self):
+        self.templates = REACT_TEMPLATES
+
+    def detect_template(self, goal: str) -> ReactTemplate | None:
+        """يكشف القالب المناسب بناءً على كلمات المحفز في الهدف."""
+        low = goal.lower()
+        best_match: ReactTemplate | None = None
+        best_score = 0
+        for template in self.templates.values():
+            score = sum(1 for trigger in template.triggers if trigger.lower() in low)
+            if score > best_score:
+                best_score = score
+                best_match = template
+        return best_match
+
+    def render(self, template: ReactTemplate, variables: dict[str, str] | None = None) -> str:
+        """يرسم القالب مع المتغيرات المحددة أو الافتراضية."""
+        merged = {**template.variables, **(variables or {})}
+        result = template.template
+        for key, value in merged.items():
+            result = result.replace("{" + key + "}", value)
+        return result
+
+    def list_templates(self) -> list[dict[str, str]]:
+        """يعيد قائمة بالقوالب المتاحة مع أغراضها."""
+        return [
+            {
+                "key": t.key,
+                "name": t.name,
+                "ar_name": t.ar_name,
+                "description": t.description,
+                "triggers": ", ".join(t.triggers),
+            }
+            for t in self.templates.values()
+        ]
+
+
 class EmberExecutor:
     """
     المنفذ Ember: ينفذ بسرعة بدون تفكير طويل — هذا سر السرعة 13x.
@@ -263,11 +578,18 @@ class EmberExecutor:
     """
 
     def __init__(
-        self, playbook: Playbook, vision: "VisionTester", mind: "Callable[[str], str] | None" = None
+        self,
+        playbook: Playbook,
+        vision: "VisionTester",
+        mind: "Callable[[str], str] | None" = None,
+        template_engine: TemplateEngine | None = None,
+        goal: str = "",
     ):
         self.playbook = playbook
         self.vision = vision
         self.mind = mind
+        self.template_engine = template_engine or TemplateEngine()
+        self.goal = goal
 
     def run(self, plan: Plan) -> dict[str, Any]:
         results: list[dict[str, Any]] = []
@@ -296,6 +618,22 @@ class EmberExecutor:
         }
 
     def _execute_step(self, step: PlanStep) -> dict[str, Any]:
+        # 먼저: التحقق من وجود قالب ذكي يناسب الهدف
+        template = self.template_engine.detect_template(self.goal)
+        if template is not None and step.tool == "write_component":
+            rendered = self.template_engine.render(template)
+            component_file = WORKSPACE / f"{template.key}_{template.variables.get('ComponentName', 'Component')}.jsx"
+            component_file.write_text(rendered, encoding="utf-8")
+            return {
+                "step": step.step_id,
+                "tool": step.tool,
+                "description": step.description,
+                "ok": True,
+                "output": f"تم توليد المكون من القالب الذكي '{template.ar_name}'",
+                "file": str(component_file),
+                "template": template.key,
+            }
+
         if self.mind is not None:
             try:
                 generated = self.mind(
@@ -684,6 +1022,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--guard-check", action="store_true", help="فحص الحارس فقط"
     )
+    parser.add_argument(
+        "--list-templates", action="store_true", help="عرض القوالب الذكية المتاحة"
+    )
     args = parser.parse_args(argv)
 
     if args.list_playbooks:
@@ -692,12 +1033,20 @@ def main(argv: list[str] | None = None) -> int:
             print(f"  {pb.summary()}")
         return 0
 
+    if args.list_templates:
+        print("القوالب الذكية المتاحة:")
+        _engine = TemplateEngine()
+        for t in _engine.list_templates():
+            print(f"  {t['key']}: {t['ar_name']} ({t['name']}) — {t['description']}")
+            print(f"    المحفزات: {t['triggers']}")
+        return 0
+
     guard = GreenlightGuard(GUARD_FILE)
     vision = VisionTester(WORKSPACE)
     evaluator = SelfEvaluator(LESSONS_FILE)
     playbook = choose_playbook(args.goal or "", args.playbook)
     mind = resolve_mind()
-    executor = EmberExecutor(playbook, vision, mind=mind)
+    executor = EmberExecutor(playbook, vision, mind=mind, goal=args.goal or "")
     planner = Planner()
 
     if args.gdx_test:

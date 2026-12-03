@@ -47,6 +47,9 @@ from react_agent import (  # noqa: E402
     Lesson,
     GdxTester,
     main,
+    ReactTemplate,
+    TemplateEngine,
+    REACT_TEMPLATES,
 )
 
 
@@ -470,3 +473,111 @@ def test_out_of_scope_variants(monkeypatch, capsys, tmp_path):
         assert rc == 2, f"الهدف '{variant}' يجب أن يُرفض"
         data = json.loads(out)
         assert data["error"] == "outside_scope"
+
+
+# ============================================================================
+# القوالب الذكية (Smart Templates)
+# ============================================================================
+
+def test_templates_list_all_four():
+    """يوجد exatamente 4 قوالب ذكية متاحة."""
+    engine = TemplateEngine()
+    templates = engine.list_templates()
+    assert len(templates) == 4
+    keys = {t["key"] for t in templates}
+    assert keys == {"login", "dashboard", "contact", "landing"}
+
+
+def test_template_detection_login():
+    """هدف تسجيل دخول يكشف قالب login."""
+    engine = TemplateEngine()
+    template = engine.detect_template("بناء نموذج تسجيل دخول React")
+    assert template is not None
+    assert template.key == "login"
+    assert template.ar_name == "نموذج تسجيل دخول"
+
+
+def test_template_detection_dashboard():
+    """هدف لوحة تحكم يكشف قالب dashboard."""
+    engine = TemplateEngine()
+    template = engine.detect_template("لوحة تحكم مع إحصائيات")
+    assert template is not None
+    assert template.key == "dashboard"
+    assert template.ar_name == "لوحة تحكم"
+
+
+def test_template_detection_contact():
+    """هدف نموذج اتصال يكشف قالب contact."""
+    engine = TemplateEngine()
+    template = engine.detect_template("نموذج اتصال للتواصل معنا")
+    assert template is not None
+    assert template.key == "contact"
+    assert template.ar_name == "نموذج اتصال"
+
+
+def test_template_detection_landing():
+    """هدف صفحة هبوط يكشف قالب landing."""
+    engine = TemplateEngine()
+    template = engine.detect_template("صفحة هبوط لموقع")
+    assert template is not None
+    assert template.key == "landing"
+    assert template.ar_name == "صفحة هبوط"
+
+
+def test_template_detection_no_match():
+    """هدف غير معروف لا يطابق أي قالب."""
+    engine = TemplateEngine()
+    template = engine.detect_template("بناء بايكند API للمستخدمين")
+    assert template is None
+
+
+def test_template_render_variables():
+    """يتم استبدال المتغيرات في القالب بشكل صحيح."""
+    engine = TemplateEngine()
+    template = REACT_TEMPLATES["login"]
+    rendered = engine.render(template, {"title": "تسجيل الدخول الخاص بي"})
+    assert "تسجيل الدخول الخاص بي" in rendered
+    assert "{title}" not in rendered  # المتغير المحدد استبدل
+    assert "LoginForm" in rendered  # المتغير الافتراضي بقي
+
+
+def test_template_render_default_variables():
+    """يتم استخدام المتغيرات الافتراضية عند عدم التحديد."""
+    engine = TemplateEngine()
+    template = REACT_TEMPLATES["dashboard"]
+    rendered = engine.render(template)
+    assert "لوحة التحكم" in rendered
+    assert "1,234" in rendered
+
+
+def test_template_triggers_non_empty():
+    """كل قالب يحتوي على محفزات غير فارغة."""
+    engine = TemplateEngine()
+    for template in engine.templates.values():
+        assert len(template.triggers) > 0
+        assert len(template.template) > 0
+        assert len(template.variables) > 0
+
+
+def test_ember_executor_uses_template(monkeypatch, tmp_path):
+    """منفذ Ember يستخدم القالب الذكي عندما يطابق الهدف."""
+    for var in ("OPENAI_API_KEY", "OPENAI_BASE_URL", "MODEL", "MED_MIND_URL", "MED_MIND_MODEL"):
+        monkeypatch.delenv(var, raising=False)
+    monkeypatch.setenv("SPECIALIZED_AGENT_WORKSPACE", str(tmp_path))
+
+    playbook = PLAYBOOKS["accurate"]
+    vision = VisionTester(tmp_path)
+    executor = EmberExecutor(playbook, vision, goal="بناء نموذج تسجيل دخول React")
+    planner = Planner()
+    plan = planner.plan("بناء نموذج تسجيل دخول React", playbook)
+    result = executor.run(plan)
+
+    # الخطوة write_component يجب أن تستخدم القالب
+    write_step = [s for s in result["steps"] if s["tool"] == "write_component"][0]
+    assert write_step["ok"] is True
+    assert write_step.get("template") == "login"
+    assert "نموذج تسجيل دخول" in write_step["output"]
+    # الملف يجب أن يُنشأ
+    assert Path(write_step["file"]).exists()
+    content = Path(write_step["file"]).read_text(encoding="utf-8")
+    assert "export default function" in content
