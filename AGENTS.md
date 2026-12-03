@@ -73,8 +73,8 @@ python3 react_agent.py "أي هدف" --guard-check
 - الوضع الافتراضي `offline_deterministic` — يشتغل بدون مزود خارجي.
 - `tests/test_execution_mode.py`: 14 اختبارًا ناجحًا.
 - `tests/test_seven_steps.py`: 31 اختبارًا ناجحًا.
-- `tests/test_comprehensive.py`: 51 اختبارًا ناجحًا + 2 تخطي (اختبارات end-to-end ضد مزود حقيقي — تُتخطى إذا لم تكن المتغيرات مضبوطة).
-- إجمالي الاختبارات: 96 ناجح، 2 متخطي.
+- `tests/test_comprehensive.py`: 56 اختبارًا ناجحًا + 2 تخطي (اختبارات end-to-end ضد مزود حقيقي — تُتخطى إذا لم تكن المتغيرات مضبوطة).
+- إجمالي الاختبارات: 101 ناجح، 2 متخطي.
 - لا بقايا لـ `require_provider` في الكود أو التوثيق.
 - النظام الإبداعي: قوالب ذكية (4 قوالب React) + GitHub Actions للاختبار التلقائي + خيار --output-dir + اختبار end-to-end ضد مزود حقيقي (مُعد) + تكامل متصفح headless + وضع --watch.
 
@@ -90,3 +90,23 @@ python3 react_agent.py "أي هدف" --guard-check
 5. ✅ اختبار end-to-end ضد مزود خارجي حقيقي — مضاف ومُعد (يُتخطى تلقائياً إذا لم تكن المتغيرات مضبوطة).
 6. ✅ تكامل مع متصفح headless حقيقي للتصوير والفحص — مكتمل عبر `test_browser()` + `--browser-test`.
 7. ✅ وضع `--watch` لمراقبة الملفات وإعادة البناء تلقائياً — مكتمل.
+8. ✅ تحسينات الأمان والجودة (step 7.5): SSRF protection، LLM sanitization، logging، pyproject.toml، security tests.
+
+## تحسينات الأمان المطبقة
+- `resolve_mind()` يتحقق من scheme (http/https فقط)، hostname (حظر localhost و 169.254.169.254)، والمنفذ (حظر المنافذ المفضلة < 1024)
+- `_sanitize_llm_response()` يزيل الأوامر الخطرة (rm, curl, wget, eval, exec, import os, subprocess, __import__, getattr, setattr, delattr) ويستبدلها بـ [REDACTED]
+- تحديد حجم الاستجابة: قطع الاستجابات التي تزيد عن 50KB لمنع هجمات DoS
+- logging منظم عبر `logging` module موجه إلى stderr مع تنسيق `%(asctime)s [%(levelname)s] %(name)s: %(message)s`
+
+## أوامر التشغيل المحدثة
+```
+cd ~/specialized_agent
+pip install -e .  # تثبيت الحزمة عبر pip
+python3 react_agent.py --list-playbooks
+python3 react_agent.py "بناء واجهة تسجيل دخول React" --playbook accurate
+python3 react_agent.py "بناء واجهة تسجيل دخول React ونشرها" --gdx-test
+python3 react_agent.py "أي هدف" --guard-check
+python3 react_agent.py "هدف البناء" --output-dir ./my_components
+python3 react_agent.py "هدف البناء" --watch
+python3 -m pytest -o addopts="" -q tests/
+```
