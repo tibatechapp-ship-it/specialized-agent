@@ -67,25 +67,29 @@ python3 react_agent.py "بناء واجهة تسجيل دخول React ونشره
 python3 react_agent.py "أي هدف" --guard-check
 ```
 
-## حالة العمل (2026-12-02)
+## حالة العمل (2026-12-03)
 - الخطوات 1-7 منفذة وجرّبت في `react_agent.py`.
 - GDX يجتاز: build_complete=true, published=true, guard_passed=true, vision_ok=true, verdict=اجتاز GDPx.
 - الوضع الافتراضي `offline_deterministic` — يشتغل بدون مزود خارجي.
-- `tests/test_execution_mode.py`: 14 اختبارًا ناجحًا (offline_deterministic + external_provider + resolve_mind + in_scope + choose_playbook + out-of-scope refusal).
+- `tests/test_execution_mode.py`: 14 اختبارًا ناجحًا.
 - `tests/test_seven_steps.py`: 31 اختبارًا ناجحًا.
-- `tests/test_comprehensive.py`: 32 اختبارًا ناجحًا.
-- إجمالي الاختبارات: 77 جميعها ناجحة.
+- `tests/test_comprehensive.py`: 42 اختبارًا ناجحًا (بما في ذلك 10 اختبارات جديدة للقوالب الذكية).
+- إجمالي الاختبارات: 87 جميعها ناجحة.
 - لا بقايا لـ `require_provider` في الكود أو التوثيق.
+- النظام الإبداعي: قوالب ذكية (4 قوالب React) + GitHub Actions للاختبار التلقائي.
 
-## مراجعة شاملة وتقيم (2026-12-02)
-- نقاط القوة: التخصص بسطر واحد، 3 Playbooks، مخطط + منفذ Ember، مختبر بالرؤية، حارس خارجي، ذاكرة وتقييم ذاتي، اختبار GDPx.
-- الثغرات الهندسية: لا يوجد حفظ ملفات مكونات React فعلي، لا يوجد اختبار ضد مزود خارجي حقيقي، لا يوجد تكامل مع متصفح حقيقي.
+## مراجعة شاملة وتقيم (2026-12-03)
+- نقاط القوة: التخصص بسطر واحد، 3 Playbooks، مخطط + منفذ Ember، مختبر بالرؤية، حارس خارجي، ذاكرة وتقييم ذاتي، اختبار GDPx، نظام القوالب الذكية، CI تلقائي.
+- الثغرات الهندسية المتبقية: لا يوجد اختبار ضد مزود خارجي حقيقي، لا يوجد تكامل مع متصفح حقيقي.
 
 ## خطة التطوير (المرحلة القادمة)
 1. ✅ دمج مزود LLM حقيقي (OpenAI-compatible) في `EmberExecutor` — مكتمل عبر `resolve_mind()` + `urllib.request`.
-2. نظام القوالب الذكية (Smart Templates) — قوالب React قابلة للتوسيع مع متغيرات.
-3. GitHub Actions للاختبار التلقائي على كل push.
-4. إضافة اختبار end-to-end ضد مزود خارجي حقيقي.
-5. إضافة تكامل مع متصفح headless حقيقي للتصوير والفحص.
+2. ✅ نظام القوالب الذكية (Smart Templates) — 4 قوالب React مدمجة مع محفزات تلقائية.
+3. ✅ GitHub Actions للاختبار التلقائي على كل push/PR.
+4. إضافة حفظ فعلي لملفات مكونات React في workspace.
+5. إضافة اختبار end-to-end ضد مزود خارجي حقيقي.
+6. إضافة تكامل مع متصفح headless حقيقي للتصوير والفحص.
+7. إضافة CLI option `--output-dir` لتحديد مسار حفظ المكونات.
+8. إضافة `--watch` لمراقبة الملفات وإعادة البناء تلقائياً.
 6. إضافة CLI option `--output-dir` لتحديد مسار حفظ المكونات.
 7. إضافة `--watch` لمراقبة الملفات وإعادة البناء تلقائياً.
