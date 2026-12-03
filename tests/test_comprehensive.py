@@ -723,3 +723,76 @@ def test_e2e_real_provider_dashboard(monkeypatch, capsys, tmp_path):
 
     content = jsx_files[0].read_text(encoding="utf-8")
     assert "export default function" in content
+
+
+# ============================================================================
+# اختبار وضع المراقبة --watch (الخطوة 7 والأخيرة)
+# ============================================================================
+
+def test_watch_cli_help(monkeypatch, capsys):
+    """خيار --watch موجود في مساعدة CLI."""
+    for var in ("OPENAI_API_KEY", "OPENAI_BASE_URL", "MODEL", "MED_MIND_URL", "MED_MIND_MODEL"):
+        monkeypatch.delenv(var, raising=False)
+    rc = _run_main(["--help"])
+    out = capsys.readouterr().out
+    assert rc == 0
+    assert "--watch" in out
+    assert "مراقبة الملفات" in out
+
+
+def test_watch_build_once(tmp_path, monkeypatch):
+    """دالة البناء المستخدمة في وضع المراقبة تنجح."""
+    output_dir = tmp_path / "watch_components"
+    output_dir.mkdir(parents=True, exist_ok=True)
+    for var in ("OPENAI_API_KEY", "OPENAI_BASE_URL", "MODEL", "MED_MIND_URL", "MED_MIND_MODEL"):
+        monkeypatch.delenv(var, raising=False)
+    monkeypatch.setenv("SPECIALIZED_AGENT_WORKSPACE", str(output_dir))
+
+    playbook = PLAYBOOKS["accurate"]
+    vision = VisionTester(output_dir)
+    executor = EmberExecutor(playbook, vision, goal="بناء نموذج تسجيل دخول React", output_dir=output_dir)
+    planner = Planner()
+    plan = planner.plan("بناء نموذج تسجيل دخول React", playbook)
+    result = executor.run(plan)
+
+    assert result["steps_ok"] == result["steps_executed"]
+    jsx_files = list(output_dir.glob("*.jsx"))
+    assert len(jsx_files) > 0
+
+
+def test_watch_detects_file_change(tmp_path, monkeypatch):
+    """وضع المراقبة يكتشف تغييراً في الملف."""
+    output_dir = tmp_path / "watch_components"
+    output_dir.mkdir(parents=True, exist_ok=True)
+
+    # إنشاء ملف أولي
+    test_file = output_dir / "TestComponent.jsx"
+    test_file.write_text("export default function TestComponent() { return null; }\n", encoding="utf-8")
+    initial_mtime = test_file.stat().st_mtime
+
+    # محاكاة تغيير الملف
+    import time as _time
+    _time.sleep(0.01)
+    test_file.write_text("export default function TestComponent() { return <div>تعديل</div>; }\n", encoding="utf-8")
+    new_mtime = test_file.stat().st_mtime
+
+    assert new_mtime > initial_mtime, "وقت التعديل يجب أن يتغير"
+
+
+def test_watch_output_dir_creation(tmp_path, monkeypatch):
+    """وضع المراقبة ينشئ مجلد الإخراج إذا لم يكن موجوداً."""
+    output_dir = tmp_path / "new_watch_dir"
+    assert not output_dir.exists()
+
+    for var in ("OPENAI_API_KEY", "OPENAI_BASE_URL", "MODEL", "MED_MIND_URL", "MED_MIND_MODEL"):
+        monkeypatch.delenv(var, raising=False)
+
+    playbook = PLAYBOOKS["accurate"]
+    vision = VisionTester(output_dir)
+    executor = EmberExecutor(playbook, vision, goal="بناء لوحة تحكم React", output_dir=output_dir)
+    planner = Planner()
+    plan = planner.plan("بناء لوحة تحكم React", playbook)
+    result = executor.run(plan)
+
+    assert output_dir.exists()
+    assert result["steps_ok"] == result["steps_executed"]

@@ -625,6 +625,7 @@ class EmberExecutor:
         if template is not None and step.tool == "write_component":
             rendered = self.template_engine.render(template)
             component_file = self.output_dir / f"{template.key}_{template.variables.get('ComponentName', 'Component')}.jsx"
+            component_file.parent.mkdir(parents=True, exist_ok=True)
             component_file.write_text(rendered, encoding="utf-8")
             return {
                 "step": step.step_id,
@@ -643,6 +644,7 @@ class EmberExecutor:
                     f"رد بالكود فقط، دون شرح."
                 )
                 component_file = self.output_dir / f"step_{step.step_id}_{step.tool}.jsx"
+                component_file.parent.mkdir(parents=True, exist_ok=True)
                 component_file.write_text(generated, encoding="utf-8")
                 return {
                     "step": step.step_id,
@@ -1077,6 +1079,11 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="اختبار متصفح headless للتصوير والفحص",
     )
+    parser.add_argument(
+        "--watch",
+        action="store_true",
+        help="مراقبة الملفات وإعادة البناء تلقائياً عند التغيير",
+    )
     args = parser.parse_args(argv)
 
     if args.list_playbooks:
@@ -1098,6 +1105,57 @@ def main(argv: list[str] | None = None) -> int:
         result = vision.test_browser()
         print(json.dumps(result, ensure_ascii=False, indent=2))
         return 0 if result["test_result"]["ok"] else 1
+
+    if args.watch:
+        # وضع المراقبة: يراقب الملفات ويعيد البناء تلقائياً عند التغيير
+        import time as _time
+        output_dir = Path(args.output_dir) if args.output_dir else WORKSPACE
+        output_dir.mkdir(parents=True, exist_ok=True)
+        vision = VisionTester(output_dir)
+        template_engine = TemplateEngine()
+        goal = args.goal or "بناء واجهة React"
+        playbook = choose_playbook(goal, args.playbook)
+        mind = resolve_mind()
+
+        def build_once():
+            """يبني مرة واحدة ويقيم النتيجة."""
+            executor = EmberExecutor(playbook, vision, mind=mind, goal=goal, output_dir=output_dir)
+            planner = Planner()
+            plan = planner.plan(goal, playbook)
+            result = executor.run(plan)
+            return result
+
+        def watch_files():
+            """يراقب الملفات في output_dir ويعيد البناء عند التغيير."""
+            seen_mtimes: dict[Path, float] = {}
+            print(f"بدء المراقبة في: {output_dir}")
+            print("اضغط Ctrl+C للإيقاف")
+            print("-" * 50)
+            try:
+                while True:
+                    changed = False
+                    for f in output_dir.rglob("*"):
+                        if f.suffix in {".jsx", ".tsx", ".js", ".ts"} and f.is_file():
+                            mtime = f.stat().st_mtime
+                            if f not in seen_mtimes:
+                                seen_mtimes[f] = mtime
+                                continue
+                            if mtime != seen_mtimes[f]:
+                                seen_mtimes[f] = mtime
+                                changed = True
+                                print(f"تم اكتشاف تغيير في: {f.name}")
+                    if changed:
+                        print("إعادة البناء...")
+                        build_result = build_once()
+                        print(
+                            f"أكتمل البناء: {build_result['steps_ok']}/{build_result['steps_executed']} خطوة"
+                        )
+                    _time.sleep(2)
+            except KeyboardInterrupt:
+                print("\nتم إيقاف المراقبة.")
+                return 0
+
+        return watch_files()
 
     guard = GreenlightGuard(GUARD_FILE)
     output_dir = Path(args.output_dir) if args.output_dir else WORKSPACE
